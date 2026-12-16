@@ -1,5 +1,4 @@
 #include "Memory_Tic_Tac_Toe.h"
-#include <algorithm>
 #include <iostream>
 #include <limits>
 
@@ -111,93 +110,6 @@ bool MemoryBoard::is_cell_occupied(int x, int y) const {
     return hidden_board[x][y] != BLANK;
 }
 
-MemorySmartPlayer::MemorySmartPlayer(std::string name, char symbol)
-    : bgf::Player<char>(std::move(name), symbol, bgf::PlayerType::AI) {
-}
-
-char MemorySmartPlayer::opponent_symbol() const {
-    return (symbol == 'X') ? 'O' : 'X';
-}
-
-int MemorySmartPlayer::minimax(MemoryBoard& sim, int depth, int alpha, int beta, bool maximizing) const {
-    bgf::Player<char> self_p("ai", symbol, bgf::PlayerType::AI);
-    bgf::Player<char> opp_p("opp", opponent_symbol(), bgf::PlayerType::AI);
-
-    if (sim.is_win(self_p)) {
-        return 100 + depth;
-    }
-    if (sim.is_win(opp_p)) {
-        return -100 - depth;
-    }
-    if (sim.is_draw(self_p) || depth == 0) {
-        return 0;
-    }
-
-    char current = maximizing ? symbol : opponent_symbol();
-    std::vector<bgf::Move<char>> moves = sim.get_valid_moves(current);
-
-    if (maximizing) {
-        int best = std::numeric_limits<int>::min();
-        for (const auto& m : moves) {
-            sim.update_board(m);
-            best = std::max(best, minimax(sim, depth - 1, alpha, beta, false));
-            sim.undo_move(m);
-            alpha = std::max(alpha, best);
-            if (beta <= alpha) {
-                break;
-            }
-        }
-        return best;
-    } else {
-        int best = std::numeric_limits<int>::max();
-        for (const auto& m : moves) {
-            sim.update_board(m);
-            best = std::min(best, minimax(sim, depth - 1, alpha, beta, true));
-            sim.undo_move(m);
-            beta = std::min(beta, best);
-            if (beta <= alpha) {
-                break;
-            }
-        }
-        return best;
-    }
-}
-
-std::optional<bgf::Move<char>> MemorySmartPlayer::choose_move() {
-    const bgf::Board<char>* board_ptr = get_board_ptr();
-    if (!board_ptr) {
-        return std::nullopt;
-    }
-
-    std::unique_ptr<bgf::Board<char>> copy = board_ptr->clone();
-    MemoryBoard* sim = dynamic_cast<MemoryBoard*>(copy.get());
-    if (!sim) {
-        return std::nullopt;
-    }
-
-    std::vector<bgf::Move<char>> candidates = sim->get_valid_moves(symbol);
-    if (candidates.empty()) {
-        return std::nullopt;
-    }
-
-    int best_score = std::numeric_limits<int>::min();
-    std::optional<bgf::Move<char>> best_move = std::nullopt;
-
-    for (const auto& m : candidates) {
-        sim->update_board(m);
-        int score = minimax(*sim, 9, std::numeric_limits<int>::min(),
-                            std::numeric_limits<int>::max(), false);
-        sim->undo_move(m);
-
-        if (score > best_score) {
-            best_score = score;
-            best_move = m;
-        }
-    }
-
-    return best_move;
-}
-
 MemoryConsoleUI::MemoryConsoleUI()
     : bgf::ConsoleUI<char>(3) {
 }
@@ -207,15 +119,10 @@ std::array<std::shared_ptr<bgf::Player<char>>, 2> MemoryConsoleUI::setup_players
         std::string name = prompt_player_name(label);
         bgf::PlayerType type = prompt_player_type(label);
 
-        switch (type) {
-        case bgf::PlayerType::RANDOM:
+        if (type == bgf::PlayerType::RANDOM) {
             return std::make_shared<bgf::RandomPlayer<char>>(name, symbol);
-        case bgf::PlayerType::AI:
-            return std::make_shared<MemorySmartPlayer>(name, symbol);
-        case bgf::PlayerType::HUMAN:
-        default:
-            return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
         }
+        return std::make_shared<bgf::Player<char>>(name, symbol, bgf::PlayerType::HUMAN);
     };
 
     return {
