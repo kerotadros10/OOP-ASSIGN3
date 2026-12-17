@@ -137,13 +137,7 @@ std::string BuildEndMessage(bgf::GameStatus status, const std::string& rawMsg) {
     if (pos != std::string::npos) {
         winnerName = rawMsg.substr(0, pos);
     }
-    std::string loserName = (winnerName == g_p1Name) ? g_p2Name : g_p1Name;
-
-    if (g_opponentType == 0) {
-        return "Congratulations " + winnerName + "!";
-    } else {
-        return "Sorry you lose " + loserName + "!";
-    }
+    return "Congratulations " + winnerName + "!";
 }
 
 void HideAllControls() {
@@ -183,7 +177,7 @@ void ShowMainMenu() {
 }
 
 void RefreshSetupControls() {
-    bool hasSmartAI = (g_currentGame != GAME_NUMERICAL && g_currentGame != GAME_OBSTACLES);
+    bool hasSmartAI = (g_currentGame != GAME_NUMERICAL && g_currentGame != GAME_OBSTACLES && g_currentGame != GAME_MEMORY);
     EnableWindow(g_typeAIBtn, hasSmartAI);
     if (!hasSmartAI && g_opponentType == 2) g_opponentType = 1;
 
@@ -276,7 +270,10 @@ void UpdateGameScreen(HWND hwnd) {
 
     if (g_currentGame == GAME_SUS) {
         const auto* sb = dynamic_cast<const SUSBoard*>(&g_charEngine->get_board());
-        std::string info = std::string("Selected: ") + g_selectedChar;
+        char fixed = sb ? sb->get_current_letter() : '\0';
+        std::string info = fixed ? std::string("Your letter: ") + fixed : std::string("Choose your letter: ") + g_selectedChar;
+        EnableWindow(g_extraBtns[0], !over && !fixed);
+        EnableWindow(g_extraBtns[1], !over && !fixed);
         if (sb) info += " | " + g_p1Name + ": " + std::to_string(sb->get_p1_score()) + " - " + g_p2Name + ": " + std::to_string(sb->get_p2_score());
         SetWindowTextA(g_helperLabel, info.c_str());
     } else if (g_currentGame == GAME_WORD) {
@@ -405,7 +402,7 @@ void LaunchConfiguredGame(HWND hwnd) {
         std::shared_ptr<bgf::Player<char>> p1 = std::make_shared<SUSPlayer>(g_p1Name, 'S', bgf::PlayerType::HUMAN, 0);
         std::shared_ptr<bgf::Player<char>> p2;
         if (g_opponentType == 0) p2 = std::make_shared<SUSPlayer>(g_p2Name, 'U', bgf::PlayerType::HUMAN, 1);
-        else if (g_opponentType == 1) p2 = std::make_shared<bgf::RandomPlayer<char>>(g_p2Name, 'U');
+        else if (g_opponentType == 1) p2 = std::make_shared<SUSRandomPlayer>(g_p2Name, 'U', 1);
         else p2 = std::make_shared<SUSSmartAI>(g_p2Name, 'U', 1);
         g_charEngine = std::make_unique<bgf::GameEngine<char>>(b, std::array{ p1, p2 }, nullptr);
     } else if (gameId == GAME_FOUR_ROW) {
@@ -453,7 +450,9 @@ void LaunchConfiguredGame(HWND hwnd) {
     } else if (gameId == GAME_MEMORY) {
         auto b = std::make_shared<MemoryBoard>();
         auto p1 = std::make_shared<bgf::Player<char>>(g_p1Name, 'X', bgf::PlayerType::HUMAN);
-        auto p2 = makeCharP2('O', [&]() { return std::make_shared<MemorySmartPlayer>(g_p2Name, 'O'); });
+        std::shared_ptr<bgf::Player<char>> p2 = (g_opponentType == 0)
+            ? std::make_shared<bgf::Player<char>>(g_p2Name, 'O', bgf::PlayerType::HUMAN)
+            : std::static_pointer_cast<bgf::Player<char>>(std::make_shared<bgf::RandomPlayer<char>>(g_p2Name, 'O'));
         g_charEngine = std::make_unique<bgf::GameEngine<char>>(b, std::array{ p1, p2 }, nullptr);
     } else if (gameId == GAME_XO) {
         auto b = std::make_shared<XOBoard>();
@@ -639,6 +638,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             char moveSym = sym;
             if (g_currentGame == GAME_SUS || g_currentGame == GAME_WORD) {
                 moveSym = g_selectedChar;
+            }
+            if (const auto* sb = dynamic_cast<const SUSBoard*>(&g_charEngine->get_board())) {
+                if (sb->get_current_letter()) moveSym = sb->get_current_letter();
             }
 
             if (g_charEngine->submit_move(bgf::Move<char>(r, c, moveSym))) {
